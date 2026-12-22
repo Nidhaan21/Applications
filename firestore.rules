@@ -1,0 +1,191 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: deny everything by default.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Hardened Global Helpers ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    function isValidHex(hex) {
+      return hex is string && hex.size() == 7 && hex.matches('^#[0-9A-Fa-f]{6}$');
+    }
+
+    function collectionExistsForUser(userId, collectionId) {
+      return collectionId == '' || (
+        isValidId(collectionId) &&
+        exists(/databases/$(database)/documents/users/$(userId)/collections/$(collectionId))
+      );
+    }
+
+    // --- Standalone Entity Validators (anti-update-gap) ---
+    function isValidUserProfile(data, userId) {
+      return data.userId is string &&
+             data.userId == userId &&
+             data.displayName is string &&
+             data.displayName.size() >= 1 &&
+             data.displayName.size() <= 60 &&
+             (!('email' in data) || data.email == null || (data.email is string && data.email.size() <= 120)) &&
+             (!('bio' in data) || data.bio == null || (data.bio is string && data.bio.size() <= 200)) &&
+             (!('photoUrl' in data) || data.photoUrl == null || (data.photoUrl is string && data.photoUrl.size() <= 500)) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidCollection(data, userId) {
+      return data.userId is string &&
+             data.userId == userId &&
+             data.name is string &&
+             data.name.size() >= 1 &&
+             data.name.size() <= 60 &&
+             (!('description' in data) || data.description == null || (data.description is string && data.description.size() <= 200)) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidSavedColor(data, userId) {
+      return data.userId is string &&
+             data.userId == userId &&
+             data.name is string &&
+             data.name.size() >= 1 &&
+             data.name.size() <= 60 &&
+             isValidHex(data.hex) &&
+             (!('notes' in data) || data.notes == null || (data.notes is string && data.notes.size() <= 240)) &&
+             (!('collectionId' in data) || data.collectionId == null || (data.collectionId is string && data.collectionId.size() <= 128 && (data.collectionId == '' || isValidId(data.collectionId)))) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidSavedPalette(data, userId) {
+      return data.userId is string &&
+             data.userId == userId &&
+             data.name is string &&
+             data.name.size() >= 1 &&
+             data.name.size() <= 80 &&
+             data.hexCodes is list &&
+             data.hexCodes.size() >= 1 &&
+             data.hexCodes.size() <= 12 &&
+             isValidHex(data.hexCodes[0]) &&
+             data.harmonyMode is string &&
+             data.harmonyMode.size() >= 1 &&
+             data.harmonyMode.size() <= 40 &&
+             (!('notes' in data) || data.notes == null || (data.notes is string && data.notes.size() <= 300)) &&
+             (!('collectionId' in data) || data.collectionId == null || (data.collectionId is string && data.collectionId.size() <= 128 && (data.collectionId == '' || isValidId(data.collectionId)))) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    // --- User Profile (PII strictly owner-only) ---
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+
+      allow create: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       incoming().keys().hasAll(['userId', 'displayName', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'displayName', 'email', 'bio', 'photoUrl', 'createdAt', 'updatedAt']) &&
+                       isValidUserProfile(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       isValidUserProfile(incoming(), userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'bio', 'photoUrl', 'updatedAt']);
+
+      allow delete: if isOwner(userId) && isValidId(userId);
+
+      // --- User Collections (project folders) ---
+      match /collections/{collectionId} {
+        allow get: if isOwner(userId) && isValidId(collectionId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(collectionId) &&
+                         incoming().keys().hasAll(['userId', 'name', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'name', 'description', 'createdAt', 'updatedAt']) &&
+                         isValidCollection(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+                         isValidId(collectionId) &&
+                         isValidCollection(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['name', 'description', 'updatedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(collectionId);
+      }
+
+      // --- Saved Colours ---
+      match /savedColors/{colorId} {
+        allow get: if isOwner(userId) && isValidId(colorId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(colorId) &&
+                         incoming().keys().hasAll(['userId', 'name', 'hex', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'name', 'hex', 'notes', 'collectionId', 'createdAt', 'updatedAt']) &&
+                         isValidSavedColor(incoming(), userId) &&
+                         (!('collectionId' in incoming()) || incoming().collectionId == null || collectionExistsForUser(userId, incoming().collectionId));
+
+        allow update: if isOwner(userId) &&
+                         isValidId(colorId) &&
+                         isValidSavedColor(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['name', 'hex', 'notes', 'collectionId', 'updatedAt']) &&
+                         (!('collectionId' in incoming()) || incoming().collectionId == null || incoming().collectionId == existing().collectionId || collectionExistsForUser(userId, incoming().collectionId));
+
+        allow delete: if isOwner(userId) && isValidId(colorId);
+      }
+
+      // --- Saved Palettes & Projects ---
+      match /savedPalettes/{paletteId} {
+        allow get: if isOwner(userId) && isValidId(paletteId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(paletteId) &&
+                         incoming().keys().hasAll(['userId', 'name', 'hexCodes', 'harmonyMode', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'name', 'hexCodes', 'harmonyMode', 'notes', 'collectionId', 'createdAt', 'updatedAt']) &&
+                         isValidSavedPalette(incoming(), userId) &&
+                         (!('collectionId' in incoming()) || incoming().collectionId == null || collectionExistsForUser(userId, incoming().collectionId));
+
+        allow update: if isOwner(userId) &&
+                         isValidId(paletteId) &&
+                         isValidSavedPalette(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['name', 'hexCodes', 'harmonyMode', 'notes', 'collectionId', 'updatedAt']) &&
+                         (!('collectionId' in incoming()) || incoming().collectionId == null || incoming().collectionId == existing().collectionId || collectionExistsForUser(userId, incoming().collectionId));
+
+        allow delete: if isOwner(userId) && isValidId(paletteId);
+      }
+    }
+  }
+}

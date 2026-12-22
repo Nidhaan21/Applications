@@ -1,0 +1,6 @@
+{
+  "name": "Universal Colour Studio",
+  "description": "A colour discovery, palette generation, customization, accessibility checking, and visualization studio.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

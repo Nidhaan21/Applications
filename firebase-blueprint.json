@@ -1,0 +1,170 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated user profile isolated under /users/{userId}. Clients must submit FieldValue.serverTimestamp() for createdAt and updatedAt.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID (immutable, must equal path userId)."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Display name shown in the User Workspace profile (1..60 chars)."
+        },
+        "email": {
+          "type": "string",
+          "description": "Optional user email from Google Sign-In (<= 120 chars). Isolated to owner."
+        },
+        "bio": {
+          "type": "string",
+          "description": "Optional short studio bio or role description (<= 200 chars)."
+        },
+        "photoUrl": {
+          "type": "string",
+          "description": "Optional profile avatar URL (<= 500 chars)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Immutable creation timestamp set via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last modification timestamp set via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": ["userId", "displayName", "createdAt", "updatedAt"]
+    },
+    "WorkspaceCollection": {
+      "title": "WorkspaceCollection",
+      "description": "A user-defined project folder for organizing saved colours and palettes.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID (immutable, must equal path userId)."
+        },
+        "name": {
+          "type": "string",
+          "description": "Collection title (1..60 chars)."
+        },
+        "description": {
+          "type": "string",
+          "description": "Optional collection description (<= 200 chars)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Immutable creation timestamp set via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last modification timestamp set via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": ["userId", "name", "createdAt", "updatedAt"]
+    },
+    "SavedColor": {
+      "title": "SavedColor",
+      "description": "A single colour saved to the user's cloud workspace.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID (immutable, must equal path userId)."
+        },
+        "name": {
+          "type": "string",
+          "description": "Colour label (1..60 chars)."
+        },
+        "hex": {
+          "type": "string",
+          "description": "Uppercase 7-character HEX code matching ^#[0-9A-Fa-f]{6}$."
+        },
+        "notes": {
+          "type": "string",
+          "description": "Optional user notes (<= 240 chars)."
+        },
+        "collectionId": {
+          "type": "string",
+          "description": "Optional parent collection document ID (empty string means unorganized)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Immutable creation timestamp set via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last modification timestamp set via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": ["userId", "name", "hex", "createdAt", "updatedAt"]
+    },
+    "SavedPalette": {
+      "title": "SavedPalette",
+      "description": "A multi-colour palette or studio project saved to the user's cloud workspace.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID (immutable, must equal path userId)."
+        },
+        "name": {
+          "type": "string",
+          "description": "Palette or project title (1..80 chars)."
+        },
+        "hexCodes": {
+          "type": "array",
+          "description": "Bounded list (1..12) of 7-character HEX colour strings."
+        },
+        "harmonyMode": {
+          "type": "string",
+          "description": "Origin or harmony mode label (1..40 chars, e.g., Complementary, Extracted, Interior)."
+        },
+        "notes": {
+          "type": "string",
+          "description": "Optional user notes (<= 300 chars)."
+        },
+        "collectionId": {
+          "type": "string",
+          "description": "Optional parent collection document ID (empty string means unorganized)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Immutable creation timestamp set via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last modification timestamp set via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": ["userId", "name", "hexCodes", "harmonyMode", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Owner-only user profile document storing displayName, optional bio/email/photoUrl, and timestamps."
+    },
+    "/users/{userId}/collections/{collectionId}": {
+      "schema": { "$ref": "#/entities/WorkspaceCollection" },
+      "description": "Owner-only collections (project folders) used to organize saved colours and palettes."
+    },
+    "/users/{userId}/savedColors/{colorId}": {
+      "schema": { "$ref": "#/entities/SavedColor" },
+      "description": "Owner-only saved individual colours linked optionally to a collection."
+    },
+    "/users/{userId}/savedPalettes/{paletteId}": {
+      "schema": { "$ref": "#/entities/SavedPalette" },
+      "description": "Owner-only saved palettes and colour projects linked optionally to a collection."
+    }
+  }
+}
